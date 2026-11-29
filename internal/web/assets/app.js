@@ -44,7 +44,7 @@
   function runs(offset) {
     if (inline) return Promise.resolve({ items: inline.runs || [], offset: 0, limit: 50 });
     var q = new URLSearchParams({ project: project(), limit: "50", offset: String(offset) });
-    ["q", "environment", "release", "status", "from", "to"].forEach(function (key) {
+    ["q", "environment", "release", "session_id", "status", "from", "to"].forEach(function (key) {
       if (param(key)) q.set(key, param(key));
     });
     return get("runs?" + q.toString());
@@ -167,11 +167,18 @@
     var li = add(list, "li");
     link(li, (r.status === "error" ? "✕ " : r.findings ? "! " : "") + (r.label || short(r.id)), { view: "trace", run: r.id, span: "" });
     add(li, "div", [r.environment || "local", r.release, stamp(r.started), r.model, duration(r.duration), money(r.cost)].filter(Boolean).join(" · "), "meta");
+    if (!inline && r.session_id && !param("session_id")) {
+      link(li, "Session " + r.session_id, { view: "explore", project: r.project, session_id: r.session_id,
+        q: "", status: "", environment: "", release: "", from: "", to: "", offset: "", run: "", span: "" });
+    }
   }
   function explore(token) {
-    title("Explore", "Find a run, then open its trace.");
+    var sessionID = param("session_id");
+    title(sessionID ? "Session " + sessionID : "Explore", sessionID ? "Turns in chronological order." : "Find a run, then open its trace.");
+    if (sessionID) link(root, "All runs", { session_id: "", offset: "" });
     var bar = add(root, "div", undefined, "toolbar");
     add(bar, "label", "Search "); var search = add(bar, "input"); search.value = param("q"); search.setAttribute("aria-label", "Search runs");
+    add(bar, "label", "Session "); var session = add(bar, "input"); session.value = sessionID; session.setAttribute("aria-label", "Session ID");
     add(bar, "label", "Environment "); var env = add(bar, "input"); env.value = param("environment"); env.setAttribute("aria-label", "Environment");
     add(bar, "label", "Release "); var release = add(bar, "input"); release.value = param("release"); release.setAttribute("aria-label", "Release");
     add(bar, "label", "Status "); var statusFilter = add(bar, "select"); statusFilter.setAttribute("aria-label", "Status");
@@ -182,14 +189,17 @@
     add(bar, "label", "To "); var to = add(bar, "input"); to.type = "datetime-local"; to.setAttribute("aria-label", "To");
     if (param("to")) to.value = localTime(param("to"));
     var apply = add(bar, "button", "Apply filters");
-    apply.addEventListener("click", function () { navigate({ q: search.value, environment: env.value, release: release.value,
+    apply.addEventListener("click", function () { navigate({ q: search.value, environment: env.value, release: release.value, session_id: session.value,
       status: statusFilter.value, from: from.value ? new Date(from.value).toISOString() : "",
       to: to.value ? new Date(to.value).toISOString() : "", offset: "" }); });
-    var results = card(root, "Runs"); var list = add(results, "ul", undefined, "list");
+    var results = card(root, sessionID ? "Session runs" : "Runs");
+    var totals = add(results, "p", undefined, "meta");
+    var list = add(results, "ul", undefined, "list");
     var offset = Math.max(0, Number(param("offset")) || 0);
     runs(offset).then(function (page) {
       if (!current(token)) return;
       var items = page.items || [];
+      if (page.session) totals.textContent = page.session.runs + " matching runs · " + page.session.findings + " findings · Known cost: " + money(page.session.known_cost_usd) + ". Cost may be incomplete.";
       if (!items.length) empty(list, "No matching runs. Change filters or open another page.");
       items.forEach(function (r) { runRow(list, r); });
       var pager = add(results, "div", undefined, "toolbar");
@@ -286,6 +296,7 @@
     var id = param("run") || (inline && inline.run && inline.run.id);
     title("Trace", id ? "Run " + id : "Choose a run in Explore.");
     if (!id) { link(root, "Browse runs", { view: "explore" }); return; }
+    if (!inline && param("session_id")) link(root, "Back to session", { view: "explore", run: "", span: "" });
     if (!inline) { var packetLink = add(root, "a", "Open incident packet (HTML)"); packetLink.href = endpoint("runs/" + encodeURIComponent(id) + "/incident-packet.html"); }
     var layout = add(root, "div", undefined, "trace"); var tree = card(layout, "Execution"); var evidence = card(layout, "Evidence");
     empty(tree, "Loading trace…"); empty(evidence, "Select a span to load its content.");
@@ -502,14 +513,15 @@
     document.querySelectorAll("nav a").forEach(function (a) {
       a.classList.toggle("active", a.dataset.view === view);
       var u = url(); u.searchParams.set("view", a.dataset.view); u.searchParams.delete("run"); u.searchParams.delete("span");
+      if (a.dataset.view !== "explore" && a.dataset.view !== "trace") u.searchParams.delete("session_id");
       a.href = u.pathname + u.search;
     });
     ({ overview: overview, explore: explore, trace: trace, datasets: datasets, prompts: prompts, usage: usage, settings: settings }[view] || overview)(token);
   }
   document.querySelectorAll("nav a").forEach(function (a) {
-    a.addEventListener("click", function (e) { e.preventDefault(); navigate({ view: a.dataset.view }); });
+    a.addEventListener("click", function (e) { e.preventDefault(); history.pushState(null, "", a.href); render(); });
   });
-  projectInput.addEventListener("change", function () { navigate({ project: projectInput.value.trim() || "default", run: "", span: "", offset: "" }); });
+  projectInput.addEventListener("change", function () { navigate({ project: projectInput.value.trim() || "default", session_id: "", run: "", span: "", offset: "" }); });
   if (refreshButton) refreshButton.addEventListener("click", render);
   document.addEventListener("input", function () { edited = true; });
   window.addEventListener("popstate", render);

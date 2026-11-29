@@ -53,10 +53,10 @@ func (s *Store) ListRunsPage(ctx context.Context, project string, limit, offset 
 
 // RunSearch selects runs by project, metadata, time, and incident state.
 type RunSearch struct {
-	Project, Environment, Release, Status, Query string
-	From, To                                     time.Time
-	Limit, Offset                                int
-	OnlyIncidents                                bool
+	Project, Environment, Release, SessionID, Status, Query string
+	From, To                                                time.Time
+	Limit, Offset                                           int
+	OnlyIncidents                                           bool
 }
 
 // SearchRuns filters before pagination. Time bounds include From and exclude
@@ -73,12 +73,30 @@ func (s *Store) SearchRuns(ctx context.Context, filter RunSearch) ([]Run, error)
 		        r.tokens_out, r.cost_usd, r.status, r.label, r.parent_run_id,
 		        (SELECT COUNT(*) FROM findings f WHERE f.run_id = r.id)
 		 FROM runs r`
+	where, args := runSearchWhere(filter)
+	query += where
+	order := "DESC"
+	if filter.SessionID != "" && !filter.OnlyIncidents {
+		order = "ASC"
+	}
+	query += ` ORDER BY r.started_at ` + order + `, r.id ` + order + ` LIMIT ? OFFSET ?`
+	args = append(args, filter.Limit, filter.Offset)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list runs page: %w", err)
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+func runSearchWhere(filter RunSearch) (string, []any) {
 	args := []any{}
 	var conditions []string
 	for _, field := range []struct{ column, value string }{
 		{"project", filter.Project},
 		{"environment", filter.Environment},
 		{"release", filter.Release},
+		{"session_id", filter.SessionID},
 		{"status", filter.Status},
 	} {
 		if field.value != "" {
@@ -102,17 +120,35 @@ func (s *Store) SearchRuns(ctx context.Context, filter RunSearch) ([]Run, error)
 		conditions = append(conditions, "r.started_at < ?")
 		args = append(args, filter.To.UnixNano())
 	}
-	if len(conditions) > 0 {
-		query += ` WHERE ` + strings.Join(conditions, ` AND `)
+	if len(conditions) == 0 {
+		return "", args
 	}
-	query += ` ORDER BY r.started_at DESC, r.id DESC LIMIT ? OFFSET ?`
-	args = append(args, filter.Limit, filter.Offset)
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	return ` WHERE ` + strings.Join(conditions, ` AND `), args
+}
+
+// SessionTotals summarizes all matching runs, independent of pagination.
+type SessionTotals struct {
+	Runs         int64    `json:"runs"`
+	Findings     int64    `json:"findings"`
+	KnownCostUSD *float64 `json:"known_cost_usd"`
+}
+
+// SessionSummary returns totals for a session under the active run filters.
+func (s *Store) SessionSummary(ctx context.Context, filter RunSearch) (SessionTotals, error) {
+	if filter.SessionID == "" {
+		return SessionTotals{}, fmt.Errorf("session ID is required")
+	}
+	where, args := runSearchWhere(filter)
+	var totals SessionTotals
+	var cost sql.NullFloat64
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*),
+		COALESCE(SUM((SELECT COUNT(*) FROM findings f WHERE f.run_id = r.id)), 0),
+		SUM(r.cost_usd) FROM runs r`+where, args...).Scan(&totals.Runs, &totals.Findings, &cost)
 	if err != nil {
-		return nil, fmt.Errorf("list runs page: %w", err)
+		return totals, fmt.Errorf("session totals: %w", err)
 	}
-	defer rows.Close()
-	return scanRuns(rows)
+	totals.KnownCostUSD = fromFloat(cost)
+	return totals, nil
 }
 
 func scanRuns(rows *sql.Rows) ([]Run, error) {

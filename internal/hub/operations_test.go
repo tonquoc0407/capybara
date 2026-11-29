@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tonquoc0407/capybara/internal/store"
+	"github.com/tonquoc0407/capybara/internal/web"
 )
 
 func TestOperationsCannotOverrideTokenProject(t *testing.T) {
@@ -33,7 +34,7 @@ func TestOperationsCannotOverrideTokenProject(t *testing.T) {
 				ID: project + "-span", RunID: project,
 				Kind: store.KindAgent, Name: "agent", Status: "ok", StartedAt: at, EndedAt: at.Add(time.Second), CostUSD: &cost,
 			}},
-			RunContexts: map[string]store.RunContext{project: {Project: project, Release: project + "-release"}},
+			RunContexts: map[string]store.RunContext{project: {Project: project, Release: project + "-release", SessionID: "shared-session"}},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -61,5 +62,14 @@ func TestOperationsCannotOverrideTokenProject(t *testing.T) {
 	}
 	if got := request("/api/v1/operations?from=2026-01-01T00:00:00Z&to=2026-03-01T00:00:00Z"); got.Code != 400 {
 		t.Fatalf("unbounded range: %d", got.Code)
+	}
+	w = request("/api/v1/runs?project=beta&session_id=shared-session")
+	var page web.RunPage
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 200 || len(page.Items) != 1 || page.Items[0].ID != "alpha" || page.Session == nil ||
+		page.Session.Runs != 1 || page.Session.KnownCostUSD == nil || *page.Session.KnownCostUSD != 1 {
+		t.Fatalf("cross-project session: %d %s", w.Code, w.Body.String())
 	}
 }

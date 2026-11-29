@@ -214,6 +214,59 @@ func TestV1RunSearchFiltersBeforePagingAndRejectsBadTime(t *testing.T) {
 	}
 }
 
+func TestV1SessionFiltersOrdersAndTotalsBeforePaging(t *testing.T) {
+	st := seeded(t)
+	ctx := context.Background()
+	for i, spec := range []struct{ id, project, session, status string }{
+		{"later", "default", "chat&1", "error"},
+		{"earlier", "default", "chat&1", "ok"},
+		{"other-session", "default", "chat&10", "ok"},
+		{"other-project", "private", "chat&1", "ok"},
+	} {
+		cost := 0.25
+		at := t0.Add(time.Duration(-i) * time.Minute)
+		if err := st.WriteBatch(ctx, store.Batch{
+			Source: "test",
+			Spans: []store.Span{{
+				ID: spec.id, RunID: spec.id, Kind: store.KindAgent,
+				Name: "turn", Status: spec.status, StartedAt: at, EndedAt: at.Add(time.Second), CostUSD: &cost,
+			}},
+			RunContexts: map[string]store.RunContext{spec.id: {Project: spec.project, SessionID: spec.session}},
+			Findings:    []store.Finding{{RunID: spec.id, SpanID: spec.id, Type: "drift", Severity: "warning", Detail: `{}`}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := Handler(st)
+	request := func(query string) RunPage {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/runs?project=default&session_id=chat%261&"+query, nil))
+		var page RunPage
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 {
+			t.Fatalf("%d %s: %v", w.Code, w.Body.String(), err)
+		}
+		return page
+	}
+	page := request("limit=1")
+	if len(page.Items) != 1 || page.Items[0].ID != "earlier" || page.Session == nil ||
+		page.Session.Runs != 2 || page.Session.Findings != 2 || page.Session.KnownCostUSD == nil || *page.Session.KnownCostUSD != 0.5 {
+		t.Fatalf("session page: %+v", page)
+	}
+	page = request("limit=1&offset=1")
+	if len(page.Items) != 1 || page.Items[0].ID != "later" || page.Session.Runs != 2 {
+		t.Fatalf("second session page: %+v", page)
+	}
+	page = request("status=error")
+	if len(page.Items) != 1 || page.Items[0].ID != "later" || page.Session.Runs != 1 || *page.Session.KnownCostUSD != 0.25 {
+		t.Fatalf("filtered session totals: %+v", page)
+	}
+	page = request("q=missing")
+	if len(page.Items) != 0 || page.Session.Runs != 0 || page.Session.KnownCostUSD != nil {
+		t.Fatalf("empty session totals: %+v", page)
+	}
+}
+
 func TestOperationsAndIncidentsShareTimeAndReleaseFilters(t *testing.T) {
 	h := Handler(seeded(t))
 	request := func(path string) *httptest.ResponseRecorder {

@@ -15,7 +15,8 @@ func ParseRunSearch(r *http.Request, forcedProject string) (store.RunSearch, err
 	q := r.URL.Query()
 	filter := store.RunSearch{
 		Project: q.Get("project"), Environment: q.Get("environment"),
-		Release: q.Get("release"), Status: q.Get("status"), Query: q.Get("q"), Limit: 50,
+		Release: q.Get("release"), SessionID: q.Get("session_id"),
+		Status: q.Get("status"), Query: q.Get("q"), Limit: 50,
 	}
 	if forcedProject != "" {
 		filter.Project = forcedProject

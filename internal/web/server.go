@@ -88,16 +88,12 @@ func Handler(st *store.Store) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		items, err := RunsForSearch(r.Context(), st, filter)
+		page, err := RunPageForSearch(r.Context(), st, filter)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, struct {
-			Items  []RunSummary `json:"items"`
-			Limit  int          `json:"limit"`
-			Offset int          `json:"offset"`
-		}{items, filter.Limit, filter.Offset}, nil)
+		writeJSON(w, page, nil)
 	})
 	mux.HandleFunc("GET /api/v1/runs/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := st.ResolveRunID(r.Context(), r.PathValue("id"))

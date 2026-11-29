@@ -42,6 +42,31 @@ type RunSummary struct {
 	Findings    int64    `json:"findings"`
 }
 
+// RunPage contains a bounded run list and optional session totals.
+type RunPage struct {
+	Items   []RunSummary         `json:"items"`
+	Limit   int                  `json:"limit"`
+	Offset  int                  `json:"offset"`
+	Session *store.SessionTotals `json:"session,omitempty"`
+}
+
+// RunPageForSearch includes totals across all matching session runs.
+func RunPageForSearch(ctx context.Context, st *store.Store, filter store.RunSearch) (RunPage, error) {
+	items, err := RunsForSearch(ctx, st, filter)
+	if err != nil {
+		return RunPage{}, err
+	}
+	page := RunPage{Items: items, Limit: filter.Limit, Offset: filter.Offset}
+	if filter.SessionID != "" {
+		totals, err := st.SessionSummary(ctx, filter)
+		if err != nil {
+			return RunPage{}, err
+		}
+		page.Session = &totals
+	}
+	return page, nil
+}
+
 // RunDetail is everything the page draws for one run.
 type RunDetail struct {
 	ID       string               `json:"id"`

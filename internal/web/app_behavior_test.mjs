@@ -115,6 +115,52 @@ test("standalone incident export opens its inlined trace without network access"
   assert.match(app.root.textContent, /offline body/);
 });
 
+test("Explore opens a complete session, pages its turns and returns from a trace", async () => {
+  const run = { id: "turn", project: "default", session_id: "chat&1", label: "session turn", duration: 1 };
+  const routes = {
+    "api/v1/capabilities": { mode: "local", write: false }, "api/v1/projects": ["default"],
+    "api/v1/runs": { items: Array.from({ length: 50 }, () => run), limit: 50, offset: 0,
+      session: { runs: 60, findings: 3, known_cost_usd: 0.5 } },
+    "api/v1/runs/turn": { id: "turn", spans: [], findings: [] },
+  };
+  const app = harness("http://localhost/?view=explore&q=needle&status=error&from=2026-10-01T00:00:00Z", null, routes);
+  await settle();
+  find(app.root, (e) => e.tagName === "A" && e.textContent === "Session chat&1").trigger("click");
+  await settle();
+  const q = new URL(app.location.href).searchParams;
+  assert.equal(q.get("session_id"), "chat&1");
+  for (const key of ["q", "status", "from"]) assert.equal(q.has(key), false);
+  assert.match(app.root.textContent, /Turns in chronological order/);
+  assert.match(app.root.textContent, /60 matching runs · 3 findings · Known cost: \$0\.5000/);
+  assert.ok(app.requested.some((p) => p.includes("session_id=chat%261")));
+  assert.ok(!app.requested.some((p) => p.endsWith("/contents")));
+  find(app.root, (e) => e.tagName === "A" && e.textContent === "Next →").trigger("click");
+  await settle();
+  assert.ok(app.requested.some((p) => p.includes("offset=50") && p.includes("session_id=chat%261")));
+  find(app.root, (e) => e.tagName === "A" && e.textContent === "session turn").trigger("click");
+  await settle();
+  find(app.root, (e) => e.tagName === "A" && e.textContent === "Back to session").trigger("click");
+  await settle();
+  assert.equal(new URL(app.location.href).searchParams.get("offset"), "50");
+  find(app.root, (e) => e.tagName === "A" && e.textContent === "All runs").trigger("click");
+  await settle();
+  assert.equal(new URL(app.location.href).searchParams.has("session_id"), false);
+});
+
+test("leaving a session clears its filter from other workspace views", async () => {
+  const app = harness("http://localhost/?view=explore&session_id=chat", null, {
+    "api/v1/capabilities": { mode: "local", write: false }, "api/v1/projects": ["default"],
+    "api/v1/runs": { items: [], limit: 50, offset: 0 },
+    "api/v1/operations": { total: { runs: 0 }, releases: [], hourly: [], quality: [] },
+    "api/v1/incidents": [],
+  });
+  await settle();
+  app.nav.find((a) => a.dataset.view === "overview").trigger("click");
+  await settle();
+  assert.equal(new URL(app.location.href).searchParams.has("session_id"), false);
+  assert.match(app.root.textContent, /Overview/);
+});
+
 test("Overview uses full-window metrics and preserves investigation filters", async () => {
   const group = { key: "v2", runs: 200, errors: 10, running: 2, p95_latency_ms: 0,
     known_cost_usd: 2.5, unpriced_llm_spans: 3 };
