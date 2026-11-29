@@ -13,7 +13,7 @@ require (
 	github.com/muesli/reflow v0.3.0
 	go.opentelemetry.io/collector/pdata v1.71.0
 	google.golang.org/grpc v1.86.0-dev
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.63.0
 )
 
 require (
