@@ -11,7 +11,7 @@ Tests that open HTTP/gRPC listeners need permission to bind localhost. The light
 
 ## Real browser
 
-The optional check starts an authenticated hub with a temporary database and synthetic sample trace. It exercises Overview, live draft preservation, expected-answer persistence, dataset freeze/clone, prompt escaping, trace evidence and narrow-screen layout. It writes screenshots and the temporary database to the artifact directory printed on completion or failure.
+The optional check starts an authenticated hub with a temporary database and synthetic sample trace. It checks Runs, automatic failed-step selection, Overview, live draft preservation, expected-answer persistence, dataset freeze/clone, prompt escaping, cost provenance and Settings. Every view is checked at phone width in English and Vietnamese; the language choice must survive a reload. It writes screenshots and the temporary database to the artifact directory printed on completion or failure.
 
 One isolated setup, tested with Playwright 1.64.1:
 

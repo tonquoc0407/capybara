@@ -70,6 +70,7 @@ func RunPageForSearch(ctx context.Context, st *store.Store, filter store.RunSear
 // RunDetail is everything the page draws for one run.
 type RunDetail struct {
 	ID       string               `json:"id"`
+	Summary  *RunSummary          `json:"summary,omitempty"`
 	Spans    []SpanView           `json:"spans"`
 	Findings []FindingView        `json:"findings"`
 	Contents map[string][]Content `json:"contents"`
@@ -185,6 +186,10 @@ func RunMetadata(ctx context.Context, st *store.Store, runID string) (RunDetail,
 }
 
 func run(ctx context.Context, st *store.Store, runID string, withContent bool) (RunDetail, error) {
+	r, err := st.GetRun(ctx, runID)
+	if err != nil {
+		return RunDetail{}, err
+	}
 	spans, err := st.Spans(ctx, runID)
 	if err != nil {
 		return RunDetail{}, err
@@ -209,7 +214,8 @@ func run(ctx context.Context, st *store.Store, runID string, withContent bool) (
 	if err != nil {
 		return RunDetail{}, err
 	}
-	d := RunDetail{ID: runID, Contents: map[string][]Content{}}
+	runSummary := summary(r)
+	d := RunDetail{ID: runID, Summary: &runSummary, Contents: map[string][]Content{}}
 	for _, sp := range spans {
 		d.Spans = append(d.Spans, SpanView{
 			ID: sp.ID, Parent: sp.ParentID, Kind: string(sp.Kind), Name: sp.Name,
@@ -260,7 +266,7 @@ func Page(payload any) ([]byte, error) {
 		Data template.JS
 	}{
 		CSS:  template.CSS(asset("assets/app.css")),
-		JS:   template.JS(asset("assets/app.js")),
+		JS:   template.JS(asset("assets/i18n.js") + "\n" + asset("assets/app.js")),
 		Data: data,
 	})
 	if err != nil {

@@ -64,6 +64,9 @@ func TestRunCarriesSpansFindingsAndContent(t *testing.T) {
 	if len(detail.Spans) != 2 {
 		t.Fatalf("spans = %d, want 2", len(detail.Spans))
 	}
+	if detail.Summary == nil || detail.Summary.ID != "run-one" || detail.Summary.Duration != 10 {
+		t.Fatalf("run summary = %+v", detail.Summary)
+	}
 	tool := detail.Spans[1]
 	if tool.Parent != "root" || tool.Tool != "fetch" || tool.Status != "error" {
 		t.Errorf("tool span = %+v", tool)

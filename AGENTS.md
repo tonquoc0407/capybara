@@ -4,6 +4,7 @@
 - For product-facing work, trace the relevant code and user workflow first; compare relevant workflows in established tools such as Langfuse, LangSmith, or Arize Phoenix, and adapt only what fits. Avoid generic filler and speculative features.
 - Core verification: `go test ./...`; focused Go tests: `go test ./internal/store` or `go test ./cmd/capybara -run TestName`.
 - HTTP/gRPC receiver tests bind localhost; run them in an environment that permits local listeners. Web behavior tests: `node --test internal/web/app_behavior_test.mjs`.
+- The Web UI is embedded from `internal/web/assets/` with no frontend build. Keep UI copy in English with Vietnamese entries in `i18n.js`; translate interface labels, not recorded names or payloads.
 - The labeled detector regression is `sh corpus/run.sh`; it builds the CLI and imports fixtures into a temporary SQLite database.
 - Python SDK is a separate project in `sdk/`: `cd sdk && uv run --extra dev pytest` (focused: `uv run --extra dev pytest tests/test_trace.py`).
 - Node SDK is separate in `sdk-js/`: `npm ci`, then `npm test` or `npm run typecheck`; run `npm run build` when changing package output.
